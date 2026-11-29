@@ -1,5 +1,6 @@
 import { RoomsManager } from "../managers/rooms.manager.js";
 import { PlayersManager } from "../managers/players.manager.js";
+import { TasksManager } from "../managers/tasks.manager.js";
 
 /**
  * @typedef {import('../types/room.type.js').MeetingResults} MeetingResults
@@ -151,6 +152,14 @@ export const registerGameEvents = (io, socket) => {
         const killer = room.players[killerId];
         const victim = room.players[playerId];
 
+        if (!TasksManager.canImposterKill(room, killerId)) {
+            socket.emit("game:notif", {
+                message:
+                    "Bạn cần làm đủ 2 nhiệm vụ trong đợt này mới được giết.",
+            });
+            return;
+        }
+
         if (!killer || killer.isAlive === false) return reject("KILLER_DEAD");
         if (!victim || victim.isAlive === false) return reject("VICTIM_DEAD");
         if (playerId === killerId) return reject("SELF_KILL");
@@ -194,12 +203,22 @@ export const registerGameEvents = (io, socket) => {
             !room?.started ||
             room.currentMeeting?.isActive ||
             room.eliminationInProgress
-        ) return false;
+        )
+            return false;
         RoomsManager.meetings.create(data.roomId, data.callerId, meetingEnd);
-        io.to(data.roomId).emit("meeting:started", {
-            ...data,
-            players: room.players,
-        });
+
+        // Gửi riêng cho từng client để mỗi người chỉ thấy isImposter của chính mình
+        for (const s of io.sockets.sockets.values()) {
+            if (!s.rooms.has(data.roomId)) continue;
+            s.emit("meeting:started", {
+                ...data,
+                playerId: s.data.playerId ?? null,
+                players: RoomsManager.toPlayersViewFor(
+                    data.roomId,
+                    s.data.playerId,
+                ),
+            });
+        }
         return true;
     };
 
@@ -268,29 +287,36 @@ export const registerGameEvents = (io, socket) => {
     const meetingEnd = (data) => {
         console.log("Received meeting end", data);
 
-        data.results = RoomsManager.meetings.end(data.roomId);
-        if (!data.results) return;
+        const roomId = data.roomId;
+        const results = RoomsManager.meetings.end(roomId);
+        if (!results) return;
+        data.results = results;
 
-        const room = RoomsManager.fetchRoom(data.roomId);
+        const room = RoomsManager.fetchRoom(roomId);
         if (!room) return;
+
+        // settleRound đã chạy trong meetings.end, nên tiến độ mới đã sẵn sàng để phát
+        io.to(roomId).emit("game:task-progress", {
+            roomId,
+            ...TasksManager.progress(room),
+        });
 
         room.deadBodies = {};
 
         // Người bị loại cũng vào room spectator để thấy chat của người đã chết
-        const ejectedId = data.results.ejectedId;
+        const ejectedId = results.ejectedId;
         if (ejectedId) {
             for (const s of io.sockets.sockets.values()) {
-                if (s.data.playerId === ejectedId && s.rooms.has(data.roomId))
-                    s.join(spectatorRoomOf(data.roomId));
+                if (s.data.playerId === ejectedId && s.rooms.has(roomId)) {
+                    s.join(spectatorRoomOf(roomId));
+                }
             }
         }
 
-        const roomId = data.roomId;
-
         // Reveal the ejected player's public identity and role only after voting.
         const ejectedPlayer = ejectedId ? room.players[ejectedId] : null;
-        if (data.results && ejectedPlayer) {
-            data.results.ejectedPlayer = {
+        if (ejectedPlayer) {
+            results.ejectedPlayer = {
                 id: ejectedPlayer.id,
                 name: ejectedPlayer.name,
                 color: ejectedPlayer.color,
@@ -336,7 +362,7 @@ export const registerGameEvents = (io, socket) => {
             return;
         }
 
-        // A tie/no ejection has no elimination scene, so keep old immediate flow.
+        // Không có người bị loại (hòa hoặc bỏ phiếu trắng) thì không có hoạt ảnh, kết thúc ngay
         if (win !== null) {
             room.started = false;
             io.to(roomId).emit("game:ended", {
@@ -353,6 +379,18 @@ export const registerGameEvents = (io, socket) => {
     const meetingVote = (data) => {
         console.log("Recieved meeting vote", data);
         const room = RoomsManager.fetchRoom(data.roomId);
+        const authenticatedPlayerId = socket.data.playerId;
+
+        // Chỉ cho phép socket bỏ phiếu với danh tính đã được server xác thực.
+        if (
+            !data?.roomId ||
+            !socket.rooms.has(data.roomId) ||
+            !authenticatedPlayerId ||
+            String(data.callerId) !== String(authenticatedPlayerId)
+        ) {
+            socket.emit("meeting:vote:rejected", { reason: "INVALID_VOTER" });
+            return;
+        }
 
         if (!room?.currentMeeting?.isActive) {
             socket.emit("meeting:vote:rejected", {
@@ -365,6 +403,15 @@ export const registerGameEvents = (io, socket) => {
         const voter = room.players[data.callerId];
         if (!voter || voter.isAlive === false) {
             socket.emit("meeting:vote:rejected", { reason: "VOTER_DEAD" });
+            return;
+        }
+
+        // Không được tự vote bản thân.
+        if (
+            data.votedForId != null &&
+            String(data.votedForId) === String(authenticatedPlayerId)
+        ) {
+            socket.emit("meeting:vote:rejected", { reason: "SELF_VOTE" });
             return;
         }
 
