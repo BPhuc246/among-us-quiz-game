@@ -22,8 +22,10 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
   const requestRef = useRef(0);
 
   const showTasks = Boolean(active && state && !inMeeting);
+  const isGhost = Boolean(state?.isGhost);
 
-  // Báo cho Phaser các trạm còn nhiệm vụ chưa làm (không trùng trạm)
+  // Báo cho Phaser các trạm còn nhiệm vụ chưa làm (không trùng trạm).
+  // Ghost cũng được highlight như crew vì vẫn có nhiệm vụ để làm.
   const publishAssigned = useCallback(() => {
     const s = stateRef.current;
     const ids =
@@ -117,12 +119,22 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
       setInMeeting(true);
       closeTask();
     };
-    const onMeetingEnd = () => setInMeeting(false);
+    const onMeetingEnd = () => {
+      setInMeeting(false);
+      // Có thể vừa bị vote loại: lấy lại snapshot để có isGhost đúng
+      socket.emit("tasks:get", { roomId });
+    };
+    const onKilled = () => {
+      // Mình vừa bị giết: lấy lại snapshot để có isGhost đúng
+      closeTask();
+      socket.emit("tasks:get", { roomId });
+    };
 
     socket.on("game:tasks", onTasks);
     socket.on("game:task-progress", onProgress);
     socket.on("meeting:started", onMeeting);
     socket.on("meeting:ended", onMeetingEnd);
+    socket.on("player:killed", onKilled);
     socket.on("game:ended", closeTask);
     socket.on("disconnect", closeTask);
 
@@ -133,6 +145,7 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
       socket.off("game:task-progress", onProgress);
       socket.off("meeting:started", onMeeting);
       socket.off("meeting:ended", onMeetingEnd);
+      socket.off("player:killed", onKilled);
       socket.off("game:ended", closeTask);
       socket.off("disconnect", closeTask);
       requestRef.current += 1;
@@ -229,6 +242,16 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
             return;
           }
           setResult(response);
+
+          // Server đánh dấu mình là ghost: đồng bộ ngay
+          if (response?.isGhost === true) {
+            setState((prev) =>
+              prev && !prev.isGhost ? { ...prev, isGhost: true } : prev,
+            );
+          }
+
+          // Đúng (kể cả ghost) thì nhiệm vụ được ghi nhận là đã làm trên giao diện.
+          // Đợt mới sẽ đến qua "game:tasks" ngay sau đó nếu đợt vừa xong.
           if (response?.correct) {
             setState((prev) =>
               prev
@@ -268,11 +291,19 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
         </div>
 
         <h2>
-          Nhiệm vụ của bạn{" "}
+          {isGhost ? "Nhiệm vụ (không tính tiến độ)" : "Nhiệm vụ của bạn"}{" "}
           <span>
             {completedCount}/{tasks.length}
           </span>
         </h2>
+
+        {isGhost && (
+          <p className={styles.hint}>
+            Bạn đã bị loại. Vẫn làm nhiệm vụ được nhưng kết quả không tính vào
+            tiến độ của đội.
+          </p>
+        )}
+
         <p className={styles.hint}>
           {nearbyStation
             ? `Nhấn E hoặc nút NHIỆM VỤ ở góc dưới bên phải để làm ${nearbyStation.label}.`
@@ -302,6 +333,7 @@ export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
           result={result}
           pending={pending}
           connected={connected}
+          isGhost={isGhost}
           onSubmit={submit}
           onClose={closeTask}
         />

@@ -5,7 +5,8 @@ const LETTERS = "ABCDEFGH";
 
 /**
  * question: { id, title, description, options }
- * result:   { correct, message?, explain? } từ server, hoặc null
+ * result:   { correct, message?, explain?, isGhost?, counted? } từ server, hoặc null
+ * isGhost:  người chơi đã bị loại (kết quả không được tính tiến độ)
  */
 export default function TaskQuestion({
   task,
@@ -15,6 +16,7 @@ export default function TaskQuestion({
   result,
   pending,
   connected,
+  isGhost = false,
   onSubmit,
   onClose,
 }) {
@@ -45,6 +47,8 @@ export default function TaskQuestion({
 
   const correct = Boolean(result?.correct);
   const wrong = Boolean(result) && !correct;
+  // Ghost trả lời đúng: server trả counted = false
+  const ghostCorrect = correct && (isGhost || result?.isGhost === true);
   const options = (question.options ?? []).map((text) => String(text));
   const canSubmit = !correct && !pending && connected && selected !== null;
 
@@ -110,6 +114,12 @@ export default function TaskQuestion({
           {correct && (
             <p className={styles.right} role="status">
               ✓ {result.explain || "Nhiệm vụ hoàn thành!"}
+            </p>
+          )}
+
+          {ghostCorrect && (
+            <p className={styles.hint}>
+              Bạn đã bị loại nên câu này không được tính vào tiến độ của đội.
             </p>
           )}
 

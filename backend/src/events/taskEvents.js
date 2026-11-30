@@ -13,6 +13,8 @@ import { TasksManager } from "../managers/tasks.manager.js";
  *   ok: boolean,
  *   correct?: boolean,
  *   alreadyCompleted?: boolean,
+ *   isGhost?: boolean,
+ *   counted?: boolean,
  *   explain?: string,
  *   message?: string
  * }} AckResponse
@@ -76,10 +78,12 @@ export function registerTaskEvents(io, socket) {
 
         const result = TasksManager.submit(room, playerId, data);
         reply(result);
+
+        // Gửi lại danh sách khi đợt có thể đã thay đổi (làm đúng mới, hoặc ghost làm đúng).
+        // Ghost vẫn nhận đợt mới như crew. Đáp án sai hoặc đã làm rồi thì không cần gửi.
+        // Tiến độ chung KHÔNG phát ở đây: chỉ cập nhật sau khi vote.
         if (!result.correct || result.alreadyCompleted) return;
 
-        // Chỉ gửi lại danh sách nhiệm vụ cho người vừa làm.
-        // Tiến độ chung KHÔNG phát ở đây: chỉ cập nhật sau khi vote.
         socket.emit("game:tasks", TasksManager.snapshot(room, playerId));
     };
 
