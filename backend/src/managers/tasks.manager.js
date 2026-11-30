@@ -42,6 +42,14 @@ export const TASK_STATIONS = Object.freeze([
     { id: "skeld_task_03", x: 379.3, y: 304.4 },
     { id: "skeld_task_04", x: 636.7, y: 283.7 },
     { id: "skeld_task_05", x: 665.7, y: 438.8 },
+    // Seven additional stations from the updated Skeld mission map.
+    { id: "skeld_task_06", x: 222.075, y: 94.089 },
+    { id: "skeld_task_07", x: 309.356, y: 204.552 },
+    { id: "skeld_task_08", x: 760.2, y: 207.827 },
+    { id: "skeld_task_09", x: 449.006, y: 236.167 },
+    { id: "skeld_task_10", x: 889.088, y: 234.278 },
+    { id: "skeld_task_11", x: 543.375, y: 333.279 },
+    { id: "skeld_task_12", x: 205.931, y: 343.986 },
 ]);
 
 /**

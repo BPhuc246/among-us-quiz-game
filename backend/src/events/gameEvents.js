@@ -379,6 +379,18 @@ export const registerGameEvents = (io, socket) => {
     const meetingVote = (data) => {
         console.log("Recieved meeting vote", data);
         const room = RoomsManager.fetchRoom(data.roomId);
+        const authenticatedPlayerId = socket.data.playerId;
+
+        // Chỉ cho phép socket bỏ phiếu với danh tính đã được server xác thực.
+        if (
+            !data?.roomId ||
+            !socket.rooms.has(data.roomId) ||
+            !authenticatedPlayerId ||
+            String(data.callerId) !== String(authenticatedPlayerId)
+        ) {
+            socket.emit("meeting:vote:rejected", { reason: "INVALID_VOTER" });
+            return;
+        }
 
         if (!room?.currentMeeting?.isActive) {
             socket.emit("meeting:vote:rejected", {
@@ -391,6 +403,15 @@ export const registerGameEvents = (io, socket) => {
         const voter = room.players[data.callerId];
         if (!voter || voter.isAlive === false) {
             socket.emit("meeting:vote:rejected", { reason: "VOTER_DEAD" });
+            return;
+        }
+
+        // Không được tự vote bản thân.
+        if (
+            data.votedForId != null &&
+            String(data.votedForId) === String(authenticatedPlayerId)
+        ) {
+            socket.emit("meeting:vote:rejected", { reason: "SELF_VOTE" });
             return;
         }
 
