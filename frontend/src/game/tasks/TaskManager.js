@@ -106,14 +106,12 @@ export class TaskManager {
     }
 
     update() {
-        const { player, meetingActive, taskModalOpen } = this.scene;
+        const { player, meetingActive, taskModalOpen, isGhost } = this.scene;
 
-        if (
-            taskModalOpen ||
-            !player ||
-            player.alive === false ||
-            meetingActive
-        ) {
+        // Ghost vẫn được làm nhiệm vụ, nên chỉ chặn người đã chết còn đang "sống" trên bản đồ
+        const blockedByDeath = player?.alive === false && !isGhost;
+
+        if (taskModalOpen || !player || blockedByDeath || meetingActive) {
             this.setActive(null);
             return;
         }
@@ -140,7 +138,7 @@ export class TaskManager {
 
     interact() {
         const station = this.activeStation;
-        const { taskModalOpen, meetingActive } = this.scene;
+        const { taskModalOpen, meetingActive, isGhost } = this.scene;
         if (!station || taskModalOpen || meetingActive) return;
 
         this.scene.taskModalOpen = true;
@@ -149,6 +147,7 @@ export class TaskManager {
         EventBus.emit("task:interact", {
             stationId: station.id,
             stationName: station.label,
+            isGhost: isGhost === true,
         });
     }
 

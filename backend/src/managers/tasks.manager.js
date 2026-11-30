@@ -16,6 +16,8 @@ import { toPublicQuestion } from "./questions.manager.js";
  *   code: string,
  *   correct?: boolean,
  *   alreadyCompleted?: boolean,
+ *   isGhost?: boolean,
+ *   counted?: boolean,
  *   explain?: string,
  *   message?: string
  * }} SubmitResult
@@ -74,6 +76,15 @@ const shuffle = (items, random) => {
  */
 const findQuestion = (room, questionId) =>
     room.questions.find((q) => q.id === questionId);
+
+/**
+ * Ghost = người chơi đã bị loại (giết hoặc vote).
+ * Ghost vẫn làm nhiệm vụ và nhận đợt mới như crew, nhưng KHÔNG được tính vào tiến độ,
+ * lượt giết, hay penalty của imposter.
+ * @param {{isAlive?: boolean}|undefined} player
+ * @returns {boolean}
+ */
+const isGhostPlayer = (player) => player?.isAlive === false;
 
 /**
  * Tạo một đợt mới: tối đa BATCH_SIZE câu, không trùng câu trong cùng đợt.
@@ -189,13 +200,14 @@ const availableKills = (state) =>
     Math.floor(state.lifetimeDone / KILL_UNLOCK_TASKS) - state.killsUsed;
 
 /**
- * Imposter có lượt giết còn lại hay không.
+ * Imposter còn sống có lượt giết còn lại hay không.
  * @param {GameRoom} room
  * @param {string} playerId
  * @returns {boolean}
  */
 const canImposterKill = (room, playerId) => {
     if (!room.imposter || playerId !== room.imposter) return false;
+    if (isGhostPlayer(room.players[playerId])) return false;
     const state = room.taskState?.[playerId];
     if (!state) return false;
     return availableKills(state) > 0;
@@ -210,6 +222,7 @@ const canImposterKill = (room, playerId) => {
  */
 const consumeKill = (room, playerId) => {
     if (!room.imposter || playerId !== room.imposter) return false;
+    if (isGhostPlayer(room.players[playerId])) return false;
     const state = room.taskState?.[playerId];
     if (!state || availableKills(state) <= 0) return false;
     state.killsUsed += 1;
@@ -219,6 +232,7 @@ const consumeKill = (room, playerId) => {
 /**
  * Chỉ gồm nhiệm vụ đã mở (revealed). Nhiệm vụ chưa mở không được gửi đi.
  * Tiến độ chung lấy từ progress(), nên không đổi cho đến khi vote.
+ * isGhost cho frontend biết để hiển thị thông báo "không được tính tiến độ".
  * @param {GameRoom} room
  * @param {string} playerId
  */
@@ -236,6 +250,7 @@ const snapshot = (room, playerId) => {
     return {
         roomId: room.id,
         progress: progress(room),
+        isGhost: isGhostPlayer(room.players[playerId]),
         tasks: visible.map((a) => ({
             stationId: a.stationId,
             questionId: a.questionId,
@@ -296,12 +311,16 @@ const submit = (room, playerId, input = {}) => {
     const question = findQuestion(room, questionId);
     if (!question) return fail("QUESTION_MISSING", "Không tìm thấy câu hỏi.");
 
+    const isGhost = isGhostPlayer(player);
+
     if (state.completed.includes(questionId)) {
         return {
             ok: true,
             code: "ALREADY_DONE",
             correct: true,
             alreadyCompleted: true,
+            isGhost,
+            counted: false,
             explain: question.explain,
             message: "Nhiệm vụ này đã hoàn thành.",
         };
@@ -338,23 +357,44 @@ const submit = (room, playerId, input = {}) => {
             ok: true,
             code: "WRONG",
             correct: false,
+            isGhost,
+            counted: false,
             message: "Chưa chính xác. Hãy suy nghĩ và thử lại.",
         };
     }
 
+    // Đúng: ghi nhận vào danh sách đã làm để xoay đợt như crew.
+    // Ghost không tăng lifetimeDone/roundDone nên không ảnh hưởng tiến độ, penalty, hay lượt giết.
     state.completed.push(questionId);
-    state.lifetimeDone += 1;
-    state.roundDone += 1;
+    if (!isGhost) {
+        state.lifetimeDone += 1;
+        state.roundDone += 1;
+    }
 
     // Làm xong cả đợt: sinh đợt mới (tất cả chưa làm)
     if (state.completed.length >= state.batch.length) {
         resetBatch(state, room, Math.random);
     }
 
+    if (isGhost) {
+        return {
+            ok: true,
+            code: "GHOST_CORRECT",
+            correct: true,
+            isGhost: true,
+            counted: false,
+            explain: question.explain,
+            message:
+                "Trả lời đúng. Người đã bị loại làm nhiệm vụ nhưng không được tính vào tiến độ của đội.",
+        };
+    }
+
     return {
         ok: true,
         code: "CORRECT",
         correct: true,
+        isGhost: false,
+        counted: true,
         explain: question.explain,
         message: "Trả lời đúng! Nhiệm vụ đã hoàn thành.",
     };

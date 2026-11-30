@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { EventBus } from "../game/EventBus.js";
 import styles from "./GameActionBar.module.css";
@@ -11,6 +11,7 @@ const ICONS = {
   report: `${ICON_ROOT}/reportBtn.png`,
   start: `${ICON_ROOT}/startBtn.png`,
   quit: `${ICON_ROOT}/quitbtn.png`,
+  chat: `${ICON_ROOT}/chatIcon.png`,
 };
 
 /**
@@ -43,6 +44,35 @@ export default function GameActionBar({
   const showReport = inGame;
   const killReady = Boolean(task?.canKill) && Boolean(killTarget);
   const reportReady = Boolean(reportTarget);
+  // Xử lý phím tắt mở/đóng Chat
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key.toLowerCase() !== "y") return;
+      if (!chat?.available) return;
+
+      // Không kích hoạt khi người chơi đang nhập văn bản
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      ) {
+        return;
+      }
+
+      // Không kích hoạt khi giữ phím
+      if (event.repeat) return;
+
+      event.preventDefault();
+      chat.onToggle?.();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [chat?.available, chat?.onToggle]);
 
   const bar = (
     <div className={styles.bar} aria-label="Hành động">
@@ -111,20 +141,21 @@ export default function GameActionBar({
       )}
 
       {chat?.available && (
-        <button
-          type="button"
-          className={`${styles.chatBtn} ${chat.open ? styles.chatActive : ""}`}
+        <IconButton
+          icon={ICONS.chat}
+          alt={chat.open ? "Đóng chat" : "Mở chat"}
+          caption="Chat"
+          hotkey="Y"
+          active={chat.open}
+          badge={
+            !chat.open && chat.unread > 0
+              ? chat.unread > 99
+                ? "99+"
+                : chat.unread
+              : null
+          }
           onClick={chat.onToggle}
-          aria-label={chat.open ? "Đóng chat" : "Mở chat"}
-        >
-          <span>CHAT</span>
-          <kbd className={styles.kbd}>Enter</kbd>
-          {chat.unread > 0 && !chat.open && (
-            <span className={styles.badge}>
-              {chat.unread > 99 ? "99+" : chat.unread}
-            </span>
-          )}
-        </button>
+        />
       )}
 
       <IconButton
@@ -147,6 +178,7 @@ function IconButton({
   active,
   disabled,
   variant,
+  badge,
   onClick,
 }) {
   const [broken, setBroken] = useState(false);
@@ -172,6 +204,8 @@ function IconButton({
             onError={() => setBroken(true)}
           />
         )}
+
+        {badge && <span className={styles.badge}>{badge}</span>}
       </span>
       <span className={styles.caption}>
         {caption}

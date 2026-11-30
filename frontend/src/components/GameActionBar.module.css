@@ -179,3 +179,34 @@
   text-align: center;
   padding: 6px;
 }
+
+.iconWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.badge {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #ff3025;
+  color: #fff;
+
+  font-size: 11px;
+  font-weight: 900;
+  font-family: Arial, sans-serif;
+
+  border: 2px solid #fff;
+  border-radius: 20px;
+
+  z-index: 10;
+  pointer-events: none;
+}
