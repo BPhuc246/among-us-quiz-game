@@ -1,5 +1,8 @@
 import { PlayersManager } from "../managers/players.manager.js";
-import { RoomsManager } from "../managers/rooms.manager.js";
+import {
+    RoomsManager,
+    MAX_PLAYERS_PER_ROOM,
+} from "../managers/rooms.manager.js";
 import { TasksManager } from "../managers/tasks.manager.js";
 
 /**
@@ -24,6 +27,50 @@ const CHAT_COOLDOWN_MS = 500;
  * @returns {void}
  */
 export const registerRoomEvents = (io, socket) => {
+    /**
+     * Phát số người trong phòng cho TOÀN BỘ client (kể cả đang ở sảnh),
+     * để danh sách phòng cập nhật ngay khi có người vào/ra.
+     * @param {string} roomId
+     * @returns {void}
+     */
+    const broadcastPlayerCount = (roomId) => {
+        const room = RoomsManager.fetchRoom(roomId);
+        io.emit("room:player-count", {
+            roomId,
+            count: room ? Object.keys(room.players).length : 0,
+        });
+    };
+
+    /**
+     * @param {string} roomId
+     * @returns {void}
+     */
+    const broadcastReadyStatus = (roomId) => {
+        io.to(roomId).emit("room:ready:update", {
+            roomId,
+            ...RoomsManager.getReadyStatus(roomId),
+        });
+        broadcastPlayerCount(roomId);
+    };
+
+    /**
+     * @param {{roomId: string, ready: boolean}} data
+     * @returns {void}
+     */
+    const playerReady = (data) => {
+        const roomId = typeof data?.roomId === "string" ? data.roomId : "";
+        const playerId = socket.data.playerId;
+        const room = RoomsManager.fetchRoom(roomId);
+        const player = room?.players[playerId];
+        if (!room || !player || !socket.rooms.has(roomId)) return;
+        if (room.started) return;
+        // Host không cần sẵn sàng
+        if (playerId === room.host.id) return;
+
+        player.isReady = data.ready === true;
+        broadcastReadyStatus(roomId);
+    };
+
     /**
      * @param {RegisterData} data
      * @returns {void}
@@ -108,10 +155,6 @@ export const registerRoomEvents = (io, socket) => {
             return;
         }
 
-        if (player.roomId && player.roomId !== data.roomId) {
-            roomLeave({ playerId: data.playerId });
-        }
-
         const room = RoomsManager.fetchRoom(data.roomId);
         if (!room || room.started) {
             socket.emit("room:join:error", {
@@ -122,6 +165,19 @@ export const registerRoomEvents = (io, socket) => {
                 data.roomId,
             );
             return;
+        }
+
+        // Kiểm tra đầy TRƯỚC khi rời phòng cũ
+        const alreadyInRoom = Boolean(room.players[data.playerId]);
+        if (!alreadyInRoom && RoomsManager.isFull(data.roomId)) {
+            socket.emit("room:join:error", {
+                message: `Phòng đã đầy (tối đa ${MAX_PLAYERS_PER_ROOM} người).`,
+            });
+            return;
+        }
+
+        if (player.roomId && player.roomId !== data.roomId) {
+            roomLeave({ playerId: data.playerId });
         }
 
         const joinedPlayer = RoomsManager.players.add(data.roomId, player);
@@ -143,13 +199,15 @@ export const registerRoomEvents = (io, socket) => {
             player: joinedPlayer,
             roomId: data.roomId,
         });
+        broadcastReadyStatus(data.roomId);
     };
 
     /**
+     * Thực hiện rời phòng. Tách riêng để roomLeave luôn gọi ack, kể cả khi thoát sớm.
      * @param {PlayerIdData} data
      * @returns {void}
      */
-    const roomLeave = (data) => {
+    const leaveRoomNow = (data) => {
         console.log("Room leave received:", data);
         const player = PlayersManager.getPlayer(data.playerId);
         if (!player) return;
@@ -172,17 +230,36 @@ export const registerRoomEvents = (io, socket) => {
 
         const win = RoomsManager.checkWin(roomId);
         console.log("Win condition check after player leave:", win);
-        if (win !== null && remainingRoom && !remainingRoom.eliminationInProgress) {
+        if (
+            win !== null &&
+            remainingRoom &&
+            !remainingRoom.eliminationInProgress
+        ) {
             remainingRoom.started = false;
             io.to(roomId).emit("game:ended", { roomId, isImposter: win });
         }
 
         io.to(roomId).emit("player:left", { playerId: player.id });
+        broadcastReadyStatus(roomId);
         PlayersManager.setRoomId(player.id, null);
         socket.leave(roomId);
         socket.leave(`${roomId}:spectators`);
         if (deleted) {
             io.emit("room:deleted", { roomId });
+        }
+    };
+
+    /**
+     * @param {PlayerIdData} data
+     * @param {(response: {ok: boolean}) => void} [ack]
+     * @returns {void}
+     */
+    const roomLeave = (data, ack) => {
+        const reply = typeof ack === "function" ? ack : () => {};
+        try {
+            leaveRoomNow(data);
+        } finally {
+            reply({ ok: true });
         }
     };
 
@@ -217,6 +294,16 @@ export const registerRoomEvents = (io, socket) => {
             return;
         }
 
+        const notReady = Object.values(room.players).filter(
+            (p) => p.id !== room.host.id && p.isReady !== true,
+        );
+        if (notReady.length > 0) {
+            socket.emit("game:notif", {
+                message: `Còn ${notReady.length} người chơi chưa sẵn sàng: ${notReady.map((p) => p.name).join(", ")}`,
+            });
+            return;
+        }
+
         // Xóa spectator của ván trước, ván mới ai cũng sống
         io.socketsLeave(`${data.roomId}:spectators`);
         RoomsManager.startGame(data.roomId);
@@ -228,28 +315,25 @@ export const registerRoomEvents = (io, socket) => {
 
         // Mỗi người chơi chỉ nhận vai trò và nhiệm vụ của riêng mình
         const sockets = await io.in(data.roomId).fetchSockets();
+        // Màu của tất cả người chơi trong phòng, kể cả imposter.
+        // Crew dùng danh sách này để hiển thị toàn bộ người chơi trên màn hình vai trò.
+        const allColors = Object.values(room.players).map((p) => p.color);
+
         for (const s of sockets) {
             const playerId = s.data.playerId;
             if (typeof playerId !== "string") continue;
+
             const isImposter = room.imposter === playerId;
             const player = room.players[playerId];
-            // Chỉ gửi màu của crew, không gửi ID hay cờ role của người chơi khác.
-            // Mỗi client chỉ nhận role của chính mình.
-            const crewColors = Object.values(room.players)
-                .filter((roomPlayer) => roomPlayer.id !== room.imposter)
-                .map((roomPlayer) => roomPlayer.color);
+
             io.to(s.id).emit("game:role", {
                 roomId: room.id,
+                playerId,
                 isImposter,
                 playerColor: player?.color ?? null,
-                crewColors: isImposter ? [] : crewColors,
-                // io.to(s.id).emit("game:role", {
-                //     isImposter: room.imposter === playerId,
-                // });
-                // io.to(s.id).emit(
-                //     "game:tasks",
-                //     TasksManager.snapshot(room, playerId),
-                // );
+                // Crew nhận màu của toàn bộ người chơi (gồm imposter).
+                // Imposter chỉ nhận mảng rỗng, và RoleIndicator sẽ chỉ hiển thị màu của chính họ.
+                crewColors: isImposter ? [] : allColors,
             });
         }
     };
@@ -328,11 +412,16 @@ export const registerRoomEvents = (io, socket) => {
                     });
                 }
                 socket.to(roomId).emit("player:left", { playerId: player.id });
+                broadcastReadyStatus(roomId);
                 PlayersManager.deletePlayer(playerId);
 
                 // Check win condition after player removal
                 const win = RoomsManager.checkWin(roomId);
-                if (win !== null && remainingRoom && !remainingRoom.eliminationInProgress) {
+                if (
+                    win !== null &&
+                    remainingRoom &&
+                    !remainingRoom.eliminationInProgress
+                ) {
                     remainingRoom.started = false;
                     io.to(roomId).emit("game:ended", {
                         roomId,
@@ -367,11 +456,16 @@ export const registerRoomEvents = (io, socket) => {
                     });
                 }
                 socket.to(roomId).emit("player:left", { playerId: player.id });
+                broadcastReadyStatus(roomId);
                 PlayersManager.deletePlayer(data.playerId);
 
                 // Check win condition after player removal
                 const win = RoomsManager.checkWin(roomId);
-                if (win !== null && remainingRoom && !remainingRoom.eliminationInProgress) {
+                if (
+                    win !== null &&
+                    remainingRoom &&
+                    !remainingRoom.eliminationInProgress
+                ) {
                     remainingRoom.started = false;
                     io.to(roomId).emit("game:ended", {
                         roomId,
@@ -402,5 +496,6 @@ export const registerRoomEvents = (io, socket) => {
     socket.on("game:start", gameStart);
     socket.on("room:send:message", sendMessage);
     socket.on("disconnect", disconnect);
+    socket.on("player:ready", playerReady);
     // TODO cleanup old imposter sending logic
 };

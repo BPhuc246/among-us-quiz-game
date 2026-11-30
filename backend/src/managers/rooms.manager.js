@@ -1,9 +1,10 @@
 import { PlayersManager } from "./players.manager.js";
-import { TasksManager } from "./tasks.manager.js";
+import { TasksManager, TASK_GOAL } from "./tasks.manager.js";
 import { toPublicQuestion } from "./questions.manager.js";
 
 // Clear floor below the emergency table on the current Skeld collision map.
 export const GAME_SPAWN = Object.freeze({ x: 560, y: 180 });
+export const MAX_PLAYERS_PER_ROOM = 6;
 
 /**
  * @typedef {import('../types/room.type.js').Player} Player
@@ -30,6 +31,7 @@ const rooms = {
             color: "red",
             isImposter: false,
             isAlive: true,
+            isReady: true,
         },
         players: {},
         currentMeeting: null,
@@ -80,7 +82,49 @@ export const RoomsManager = {
             questions: room.questions.map(toPublicQuestion),
         };
         delete publicRoom.taskState;
+        delete publicRoom.taskMeta;
         return publicRoom;
+    },
+
+    /**
+     * Danh sách người chơi kèm trạng thái sẵn sàng, gửi cho cả phòng.
+     * @param {string} roomId
+     * @returns {{players: {id: string, name: string, color: string, isReady: boolean, isHost: boolean}[], allReady: boolean}}
+     */
+    getReadyStatus(roomId) {
+        const room = rooms[roomId];
+        if (!room) return { players: [], allReady: false };
+        const players = Object.values(room.players).map((p) => ({
+            id: p.id,
+            name: p.name,
+            color: p.color,
+            isReady: p.isReady === true,
+            isHost: p.id === room.host.id,
+        }));
+        const guests = players.filter((p) => !p.isHost);
+        return { players, allReady: guests.every((p) => p.isReady) };
+    },
+
+    /**
+     * Danh sách người chơi gửi riêng cho từng client.
+     * Chỉ imposter nhận được isImposter = true, và chỉ trên chính entry của họ.
+     * @param {string} roomId
+     * @param {string} recipientId
+     * @returns {{[playerId: string]: Player}}
+     */
+    toPlayersViewFor(roomId, recipientId) {
+        const room = rooms[roomId];
+        if (!room) return {};
+        /** @type {{[playerId: string]: Player}} */
+        const view = {};
+        for (const [id, p] of Object.entries(room.players)) {
+            view[id] = {
+                ...p,
+                id,
+                isImposter: id === recipientId && id === room.imposter,
+            };
+        }
+        return view;
     },
 
     players: {
@@ -90,10 +134,19 @@ export const RoomsManager = {
          * @returns {Player|undefined}
          */
         add(roomId, player) {
-            if (!rooms[roomId]) return undefined;
+            const room = rooms[roomId];
+            if (!room) return undefined;
+            // Người đã ở trong phòng thì không tính thêm; phòng đủ người thì từ chối
+            const alreadyIn = Boolean(room.players[player.id]);
+            if (
+                !alreadyIn &&
+                Object.keys(room.players).length >= MAX_PLAYERS_PER_ROOM
+            ) {
+                return undefined;
+            }
             const updated = PlayersManager.setRoomId(player.id, roomId);
             if (!updated) return undefined;
-            rooms[roomId].players[updated.id] = updated;
+            room.players[updated.id] = updated;
             return updated;
         },
 
@@ -230,6 +283,7 @@ export const RoomsManager = {
                 }
             }
 
+            TasksManager.settleRound(room);
             meeting.results = { ejectedId, tie, counts, votes };
             return meeting.results;
         },
@@ -273,6 +327,17 @@ export const RoomsManager = {
 
     /**
      * @param {string} roomId
+     * @returns {boolean}
+     */
+    isFull(roomId) {
+        const room = rooms[roomId];
+        return (
+            !!room && Object.keys(room.players).length >= MAX_PLAYERS_PER_ROOM
+        );
+    },
+
+    /**
+     * @param {string} roomId
      * @returns {GameRoom|undefined}
      */
     startGame(roomId) {
@@ -289,8 +354,10 @@ export const RoomsManager = {
         }
 
         // Reset alive status for all players when starting
+        // Reset trạng thái cho tất cả người chơi khi bắt đầu ván
         players.forEach((p) => {
             p.isAlive = true;
+            p.isReady = false;
             PlayersManager.updatePlayerState(p.id, {
                 ...GAME_SPAWN,
                 d: "left",
@@ -327,9 +394,9 @@ export const RoomsManager = {
         const alivePlayers = players.filter((p) => p.isAlive);
         const aliveImposters = alivePlayers.filter((p) => p.id === imposterId);
         const aliveCrewmates = alivePlayers.filter((p) => p.id !== imposterId);
+        // Crew thắng khi tiến độ hiển thị đạt mục tiêu
         const progress = TasksManager.progress(room);
-        if (progress.total > 0 && progress.completed === progress.total)
-            return false;
+        if (progress.completed >= TASK_GOAL) return false;
 
         console.log(
             `Alive Imposters: ${aliveImposters.length}, Alive Crewmates: ${aliveCrewmates.length}`,

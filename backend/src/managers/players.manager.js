@@ -32,6 +32,7 @@ export const PlayersManager = {
                 color: color,
                 isImposter: false,
                 isAlive: true,
+                isReady: false,
             };
         } else {
             // Update existing player's name and color
@@ -83,6 +84,7 @@ export const PlayersManager = {
 
             players[id].isAlive = true;
             players[id].isImposter = false;
+            players[id].isReady = false;
         }
     },
 

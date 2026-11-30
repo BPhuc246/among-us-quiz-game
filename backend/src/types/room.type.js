@@ -12,7 +12,8 @@
  *   state: PlayerState,
  *   color: string,
  *   isImposter: boolean,
- *   isAlive: boolean
+ *   isAlive: boolean,
+ *   isReady: boolean,
  * }} Player
  */
 
@@ -59,18 +60,38 @@
  * @typedef {{
  *   isActive: boolean,
  *   callerId: string,
- *   votes: {[playerId: string]: string|null}, // playerId -> votedForId
+ *   votes: {[playerId: string]: string|null},
  *   endTime: number,
  *   results?: MeetingResults
  * }} MeetingState
  */
 
 /**
+ * Trạng thái nhiệm vụ của một người chơi trong ván.
+ * - batch: đợt nhiệm vụ hiện tại (tối đa 6, không trùng câu trong đợt)
+ * - revealed: số nhiệm vụ đang mở, tính theo thứ tự trong batch
+ * - completed: id câu đã làm xong trong đợt hiện tại
+ * - lifetimeDone: tổng số câu đã làm từ đầu ván (dùng để tính lượt giết của imposter)
+ * - roundDone: số câu đã làm từ lần vote gần nhất (dùng để tính tiến độ crew)
+ * - killsUsed: số lượt giết đã dùng (chỉ imposter)
  * @typedef {{
- *   assignments: {questionId: string, stationId: string}[],
+ *   batch: {questionId: string, stationId: string}[],
  *   revealed: number,
- *   completed: string[]
- * }} CrewTaskState
+ *   completed: string[],
+ *   lifetimeDone: number,
+ *   roundDone: number,
+ *   killsUsed: number
+ * }} PlayerTaskState
+ */
+
+/**
+ * Thông tin tiến độ chung của phòng.
+ * - shownCompleted: tiến độ đang hiển thị, chỉ đổi sau mỗi lần vote
+ * - prevImposterRoundDone: số câu imposter đã làm ở đợt họp trước, dùng để trừ tiến độ crew
+ * @typedef {{
+ *   shownCompleted: number,
+ *   prevImposterRoundDone: number
+ * }} TaskMeta
  */
 
 /**
@@ -83,13 +104,16 @@
  *   players: {[key: string]: Player},
  *   currentMeeting: MeetingState | null,
  *   questions: Question[],
- *   taskState?: {[playerId: string]: CrewTaskState},
+ *   taskState?: {[playerId: string]: PlayerTaskState},
+ *   taskMeta?: TaskMeta,
  *   deadBodies?: {[playerId: string]: {playerId: string, x: number, y: number, color: string}}
  * }} GameRoom
  */
 
 /**
- * @typedef {Omit<GameRoom, 'questions'> & {questions: PublicQuestion[]}} PublicGameRoom
+ * Room gửi cho client: bỏ câu hỏi có đáp án, bỏ nhiệm vụ và bỏ taskMeta
+ * (taskMeta chứa số câu của imposter nên có thể làm lộ danh tính).
+ * @typedef {Omit<GameRoom, 'questions' | 'taskState' | 'taskMeta'> & {questions: PublicQuestion[]}} PublicGameRoom
  */
 
 export {};
