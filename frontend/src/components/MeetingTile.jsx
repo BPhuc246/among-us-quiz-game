@@ -87,7 +87,9 @@ export default function MeetingTile({
     isLocalPlayer && styles.ownPlayer,
     isLocalImposter && styles.imposter,
     selected && styles.selected,
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -120,16 +122,26 @@ export default function MeetingTile({
             />
           )}
           {player.voted && (
-            <img src={ivotedIcon} alt="I Voted Icon" className={styles.ivoted} />
+            <img
+              src={ivotedIcon}
+              alt="I Voted Icon"
+              className={styles.ivoted}
+            />
           )}
         </div>
 
         <div className={styles.textContainer}>
-          <div className={styles.name} style={nameStyle}>{player.name}</div>
+          <div className={styles.name} style={nameStyle}>
+            {player.name}
+          </div>
           <div className={styles.votesContainer}>
             {votes.map((vote) => (
               <div key={vote.id} className={styles.vote}>
-                <img src={voteIcon} alt="Vote Icon" className={styles.voteImage} />
+                <img
+                  src={voteIcon}
+                  alt="Vote Icon"
+                  className={styles.voteImage}
+                />
               </div>
             ))}
           </div>
