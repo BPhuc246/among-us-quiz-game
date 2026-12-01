@@ -14,7 +14,7 @@ Biến đề trắc nghiệm ở mọi dạng (văn bản dán vào, file PDF, W
 ]
 ```
 
-Người dùng bấm **"✨ AI chuẩn hóa"** ở màn hình Menu, kết quả được ghi vào ô câu hỏi, sau đó tạo phòng như bình thường.
+Người dùng bấm **"AI chuẩn hóa"** ở màn hình Menu, kết quả được ghi vào ô câu hỏi, sau đó tạo phòng như bình thường.
 
 ## Cài đặt
 
