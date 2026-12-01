@@ -136,7 +136,7 @@ Với đề **ghi đáp án bằng chữ** (`*`, `Đáp án: B`, bảng đáp á
 - **Chỉ cần chuẩn hóa 1 lần**: lưu lại JSON kết quả để dùng lần sau, không phải chờ và không tốn phí OpenAI. Kết quả mỗi lần chạy giống nhau về câu hỏi và đáp án (đề có in đậm); chỉ lời giải `explain` có thể khác chút.
 - Trong game, mỗi người chơi nhận **5 câu ngẫu nhiên** từ bộ đề (`tasks.manager.js` → `initialize`); thứ tự lựa chọn A/B/C/D không bị xáo.
 - Giới hạn kích thước request là **20MB** (file base64), đặt trong `backend/src/server.js`.
-- OpenAI tính phí theo lượng chữ; với `gpt-5-nano`, chuẩn hóa đề 270 câu tốn khoảng vài cent.
+- OpenAI tính phí theo lượng chữ; với `gpt-5-nano` là model giá rẻ, đổi model với effort ở env để tối ưu kết quả đầu ra (chi phí có thể cao hơn)
 
 ## Lỗi thường gặp
 
