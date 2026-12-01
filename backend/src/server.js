@@ -1,6 +1,7 @@
 import { Server } from "socket.io";
 import express from "express";
 import apiRouter from "./routes/api.js";
+import normalizeRouter from "./routes/normalize.js";
 import cors from "cors";
 import { registerRoomEvents } from "./events/roomEvents.js";
 import { registerGameEvents } from "./events/gameEvents.js";
@@ -72,8 +73,9 @@ app.use(
         methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     }),
 );
-app.use(express.json({ limit: "20mb" }));
+app.use(express.json({ limit: "20mb" })); // file đề gửi lên dạng base64 khá nặng
 app.use("/", apiRouter);
+app.use("/", normalizeRouter); // POST /normalize: chuẩn hóa câu hỏi bằng OpenAI
 
 const server = http.createServer(app);
 
