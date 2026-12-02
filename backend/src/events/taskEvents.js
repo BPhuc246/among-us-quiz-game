@@ -13,6 +13,8 @@ import { TasksManager } from "../managers/tasks.manager.js";
  *   ok: boolean,
  *   correct?: boolean,
  *   alreadyCompleted?: boolean,
+ *   isGhost?: boolean,
+ *   counted?: boolean,
  *   explain?: string,
  *   message?: string
  * }} AckResponse
@@ -67,35 +69,22 @@ export function registerTaskEvents(io, socket) {
         }
 
         if (room.eliminationInProgress) {
-            reply({ ok: false, message: "Vui lòng chờ hoạt ảnh loại người chơi kết thúc." });
+            reply({
+                ok: false,
+                message: "Vui lòng chờ hoạt ảnh loại người chơi kết thúc.",
+            });
             return;
         }
 
         const result = TasksManager.submit(room, playerId, data);
         reply(result);
+
+        // Gửi lại danh sách khi đợt có thể đã thay đổi (làm đúng mới, hoặc ghost làm đúng).
+        // Ghost vẫn nhận đợt mới như crew. Đáp án sai hoặc đã làm rồi thì không cần gửi.
+        // Tiến độ chung KHÔNG phát ở đây: chỉ cập nhật sau khi vote.
         if (!result.correct || result.alreadyCompleted) return;
 
-        // Giải đúng lần đầu: gửi lại danh sách (có nhiệm vụ mới) và cập nhật tiến độ cả đội
         socket.emit("game:tasks", TasksManager.snapshot(room, playerId));
-
-        const progress = TasksManager.progress(room);
-        io.to(room.id).emit("game:task-progress", {
-            roomId: room.id,
-            ...progress,
-        });
-
-        if (
-            progress.total > 0 &&
-            progress.completed === progress.total &&
-            room.started
-        ) {
-            room.started = false;
-            io.to(room.id).emit("game:ended", {
-                roomId: room.id,
-                isImposter: false,
-                reason: "tasks",
-            });
-        }
     };
 
     socket.on("tasks:get", tasksGet);

@@ -1,8 +1,7 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import styles from "./meetingTile.module.css";
 import { getCharacterAvatarVoting } from "../utils/characterAvatar.js";
 
-// Public assets
 const playerIcon = "/assets/meeting/pfp.png";
 const voteIcon = "/assets/meeting/voted.png";
 const ivotedIcon = "/assets/meeting/ivoted.png";
@@ -13,28 +12,22 @@ const deadIcon = "/assets/meeting/deaded.png";
 export default function MeetingTile({
   player,
   votes = [],
-  VoteCallBack,
+  currentPlayerId,
   canVote = false,
+  selected = false,
+  onSelect,
+  onCancel,
+  onConfirm,
 }) {
-  const [selected, setSelected] = useState(false);
-  const [localPlayerVoted, setLocalPlayerVoted] = useState(false);
   const [avatar, setAvatar] = useState(playerIcon);
-
-  // sessionStorage luôn trả về chuỗi, nên ép cả hai về String để so sánh đúng
-  const localPlayerId = sessionStorage.getItem("playerId");
   const isLocalPlayer =
-    localPlayerId !== null && String(player.id) === String(localPlayerId);
-
-  // Người đã chết: isAlive === false (undefined vẫn coi là còn sống)
+    currentPlayerId != null && String(player.id) === String(currentPlayerId);
   const isAlive = player.isAlive !== false;
 
-  // Người bấm được vote: đang còn sống, chưa vote, và tile này còn sống
-  const canInteract = canVote && isAlive && !localPlayerVoted;
-
-  // Chỉ chính imposter mới thấy tile của mình được tô đỏ
+  // Không cho vote bản thân, người đã chết hoặc sau khi đã gửi phiếu.
+  const canInteract = canVote && isAlive && !isLocalPlayer;
   const isLocalImposter = isLocalPlayer && player.isImposter === true;
 
-  // Tên: imposter (đỏ) > người chơi hiện tại (xanh) > mặc định (đen)
   const nameStyle = isLocalImposter
     ? {
         color: "#ff3333",
@@ -45,8 +38,6 @@ export default function MeetingTile({
       ? { color: "#1e90ff", fontWeight: 900, fontSize: "1.25rem" }
       : { color: "#000" };
 
-  // Người đã chết: khung tile xám, không cho click.
-  // Không dùng filter trên cả tile để dấu X đỏ không bị đổi sang xám.
   const tileDeadStyle = isAlive
     ? {}
     : {
@@ -54,14 +45,10 @@ export default function MeetingTile({
         borderColor: "#888",
         cursor: "not-allowed",
       };
-
-  // Avatar người chết chuyển trắng đen
   const avatarDeadStyle = isAlive ? {} : { filter: "grayscale(100%)" };
 
-  // Tạo avatar có màu
   useEffect(() => {
     let cancelled = false;
-
     async function loadAvatar() {
       try {
         const coloredAvatar = await getCharacterAvatarVoting(player.color);
@@ -71,42 +58,27 @@ export default function MeetingTile({
         if (!cancelled) setAvatar(playerIcon);
       }
     }
-
     loadAvatar();
-
     return () => {
       cancelled = true;
     };
   }, [player.color]);
 
-  // Đóng menu xác nhận nếu không còn được phép vote
-  useEffect(() => {
-    if (!canInteract) setSelected(false);
-  }, [canInteract]);
-
-  // Xác nhận vote
-  const handleConfirm = (e) => {
-    e.stopPropagation();
-    if (!canInteract) return;
-
-    setSelected(false);
-    VoteCallBack({
-      callerId: localPlayerId,
-      votedForId: player.id,
-    });
-    setLocalPlayerVoted(true);
-  };
-
-  // Hủy chọn
-  const handleCancel = (e) => {
-    e.stopPropagation();
-    setSelected(false);
-  };
-
-  // Chọn người chơi: người chết hoặc không được vote thì không mở menu
   const handleTileClick = () => {
     if (!canInteract) return;
-    setSelected((prev) => !prev);
+    if (selected) onCancel?.();
+    else onSelect?.();
+  };
+
+  const handleConfirm = (event) => {
+    event.stopPropagation();
+    if (!canInteract || !selected) return;
+    onConfirm?.();
+  };
+
+  const handleCancel = (event) => {
+    event.stopPropagation();
+    onCancel?.();
   };
 
   const tileClasses = [
@@ -134,8 +106,6 @@ export default function MeetingTile({
             className={styles.iconImage}
             style={avatarDeadStyle}
           />
-
-          {/* Dấu X đỏ đặt chồng lên avatar khi người chơi đã chết */}
           {!isAlive && (
             <img
               src={deadIcon}
@@ -151,7 +121,6 @@ export default function MeetingTile({
               }}
             />
           )}
-
           {player.voted && (
             <img
               src={ivotedIcon}
@@ -165,7 +134,6 @@ export default function MeetingTile({
           <div className={styles.name} style={nameStyle}>
             {player.name}
           </div>
-
           <div className={styles.votesContainer}>
             {votes.map((vote) => (
               <div key={vote.id} className={styles.vote}>
@@ -183,7 +151,7 @@ export default function MeetingTile({
       {selected && canInteract && (
         <div
           className="flex justify-between items-center max-w-[60px]"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
         >
           <img
             src={confirmIcon}

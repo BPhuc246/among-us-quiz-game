@@ -8,7 +8,7 @@ const STATION_NAME = Object.fromEntries(
   SKELD_TASK_LOCATIONS.map((s) => [s.id, s.label]),
 );
 
-export default function QuizTasks({ socket, roomId, active }) {
+export default function QuizTasks({ socket, roomId, active, onTaskAction }) {
   const [state, setState] = useState(null);
   const [nearbyStation, setNearbyStation] = useState(null);
   const [openTask, setOpenTask] = useState(null); // { stationId, questionId }
@@ -22,12 +22,19 @@ export default function QuizTasks({ socket, roomId, active }) {
   const requestRef = useRef(0);
 
   const showTasks = Boolean(active && state && !inMeeting);
+  const isGhost = Boolean(state?.isGhost);
 
+  // Báo cho Phaser các trạm còn nhiệm vụ chưa làm (không trùng trạm).
+  // Ghost cũng được highlight như crew vì vẫn có nhiệm vụ để làm.
   const publishAssigned = useCallback(() => {
     const s = stateRef.current;
     const ids =
       visibleRef.current && s
-        ? s.tasks.filter((t) => !t.completed).map((t) => t.stationId)
+        ? [
+            ...new Set(
+              s.tasks.filter((t) => !t.completed).map((t) => t.stationId),
+            ),
+          ]
         : [];
     EventBus.emit("task:assigned", ids);
   }, []);
@@ -42,16 +49,20 @@ export default function QuizTasks({ socket, roomId, active }) {
 
   const openStation = useCallback((stationId) => {
     const s = stateRef.current;
-    const task = s?.tasks.find((t) => t.stationId === stationId);
+    const stationTasks =
+      s?.tasks.filter((t) => t.stationId === stationId) ?? [];
 
-    if (!task) {
+    if (stationTasks.length === 0) {
       console.warn("[QuizTasks] không có nhiệm vụ cho trạm", stationId);
       setNotice("Trạm này không nằm trong nhiệm vụ của bạn.");
       EventBus.emit("task:close");
       return;
     }
-    if (task.completed) {
-      setNotice("Nhiệm vụ ở trạm này đã hoàn thành.");
+
+    // Một trạm có thể có 2 nhiệm vụ: mở nhiệm vụ đầu tiên chưa làm
+    const task = stationTasks.find((t) => !t.completed);
+    if (!task) {
+      setNotice("Các nhiệm vụ ở trạm này đã hoàn thành.");
       EventBus.emit("task:close");
       return;
     }
@@ -108,12 +119,22 @@ export default function QuizTasks({ socket, roomId, active }) {
       setInMeeting(true);
       closeTask();
     };
-    const onMeetingEnd = () => setInMeeting(false);
+    const onMeetingEnd = () => {
+      setInMeeting(false);
+      // Có thể vừa bị vote loại: lấy lại snapshot để có isGhost đúng
+      socket.emit("tasks:get", { roomId });
+    };
+    const onKilled = () => {
+      // Mình vừa bị giết: lấy lại snapshot để có isGhost đúng
+      closeTask();
+      socket.emit("tasks:get", { roomId });
+    };
 
     socket.on("game:tasks", onTasks);
     socket.on("game:task-progress", onProgress);
     socket.on("meeting:started", onMeeting);
     socket.on("meeting:ended", onMeetingEnd);
+    socket.on("player:killed", onKilled);
     socket.on("game:ended", closeTask);
     socket.on("disconnect", closeTask);
 
@@ -124,6 +145,7 @@ export default function QuizTasks({ socket, roomId, active }) {
       socket.off("game:task-progress", onProgress);
       socket.off("meeting:started", onMeeting);
       socket.off("meeting:ended", onMeetingEnd);
+      socket.off("player:killed", onKilled);
       socket.off("game:ended", closeTask);
       socket.off("disconnect", closeTask);
       requestRef.current += 1;
@@ -150,6 +172,34 @@ export default function QuizTasks({ socket, roomId, active }) {
     return () => clearTimeout(t);
   }, [notice]);
 
+  // Báo trạng thái nút NHIỆM VỤ cho thanh hành động ở App
+  useEffect(() => {
+    if (!onTaskAction) return;
+    onTaskAction({
+      visible: showTasks,
+      isOpen: Boolean(openTask),
+      canUse: Boolean(openTask) || Boolean(nearbyStation),
+      canKill: Boolean(state?.canKill),
+      onClick: () => {
+        if (openTask) closeTask();
+        else if (nearbyStation) openStation(nearbyStation.id);
+      },
+    });
+  }, [
+    showTasks,
+    openTask,
+    nearbyStation,
+    state?.canKill,
+    onTaskAction,
+    closeTask,
+    openStation,
+  ]);
+
+  // Khi component bị gỡ, xóa nút khỏi thanh hành động
+  useEffect(() => {
+    return () => onTaskAction?.(null);
+  }, [onTaskAction]);
+
   // Mọi hook ở trên. Từ đây trở xuống chỉ là logic render thuần.
   if (!showTasks) return null;
 
@@ -159,14 +209,14 @@ export default function QuizTasks({ socket, roomId, active }) {
     ? Math.round((100 * progress.completed) / progress.total)
     : 0;
 
+  // Mọi thao tác theo questionId, vì nhiều nhiệm vụ có thể cùng trạm
   const openIndex = openTask
-    ? tasks.findIndex((t) => t.stationId === openTask.stationId)
+    ? tasks.findIndex((t) => t.questionId === openTask.questionId)
     : -1;
   const question = openTask
     ? state.questions.find((q) => q.id === openTask.questionId)
     : null;
   const connected = Boolean(socket?.connected);
-  const canUse = Boolean(nearbyStation) && !openTask;
 
   const submit = (optionIndex) => {
     if (!openTask || pending || result?.correct || !socket) return;
@@ -192,13 +242,25 @@ export default function QuizTasks({ socket, roomId, active }) {
             return;
           }
           setResult(response);
+
+          // Server đánh dấu mình là ghost: đồng bộ ngay
+          if (response?.isGhost === true) {
+            setState((prev) =>
+              prev && !prev.isGhost ? { ...prev, isGhost: true } : prev,
+            );
+          }
+
+          // Đúng (kể cả ghost) thì nhiệm vụ được ghi nhận là đã làm trên giao diện.
+          // Đợt mới sẽ đến qua "game:tasks" ngay sau đó nếu đợt vừa xong.
           if (response?.correct) {
             setState((prev) =>
               prev
                 ? {
                     ...prev,
                     tasks: prev.tasks.map((t) =>
-                      t.stationId === stationId ? { ...t, completed: true } : t,
+                      t.questionId === questionId
+                        ? { ...t, completed: true }
+                        : t,
                     ),
                   }
                 : prev,
@@ -229,37 +291,35 @@ export default function QuizTasks({ socket, roomId, active }) {
         </div>
 
         <h2>
-          Nhiệm vụ của bạn{" "}
+          {isGhost ? "Nhiệm vụ (không tính tiến độ)" : "Nhiệm vụ của bạn"}{" "}
           <span>
             {completedCount}/{tasks.length}
           </span>
         </h2>
+
+        {isGhost && (
+          <p className={styles.hint}>
+            Bạn đã bị loại. Vẫn làm nhiệm vụ được nhưng kết quả không tính vào
+            tiến độ của đội.
+          </p>
+        )}
+
         <p className={styles.hint}>
           {nearbyStation
-            ? `Nhấn E hoặc nút bên phải để làm ${nearbyStation.label}.`
+            ? `Nhấn E hoặc nút NHIỆM VỤ ở góc dưới bên phải để làm ${nearbyStation.label}.`
             : "Di chuyển đến ô có viền vàng để làm nhiệm vụ."}
         </p>
         {notice && <p className={styles.hint}>{notice}</p>}
 
         <ul className={styles.taskList}>
           {tasks.map((t) => (
-            <li key={t.stationId} className={t.completed ? styles.done : ""}>
+            <li key={t.questionId} className={t.completed ? styles.done : ""}>
               <span>{t.completed ? "✓" : "○"}</span>
               <span>{STATION_NAME[t.stationId] ?? t.stationId}</span>
             </li>
           ))}
         </ul>
       </aside>
-
-      <button
-        className={styles.useButton}
-        disabled={!canUse}
-        onClick={() => {
-          if (canUse) openStation(nearbyStation.id);
-        }}
-      >
-        LÀM NHIỆM VỤ <kbd>E</kbd>
-      </button>
 
       {openTask && question && (
         <TaskQuestion
@@ -273,6 +333,7 @@ export default function QuizTasks({ socket, roomId, active }) {
           result={result}
           pending={pending}
           connected={connected}
+          isGhost={isGhost}
           onSubmit={submit}
           onClose={closeTask}
         />
