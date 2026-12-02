@@ -214,14 +214,14 @@ export const RoomsManager = {
          * @returns {boolean|null} - true when every alive player has voted, null if no active meeting
          */
         vote(roomId, callerId, votedForId) {
-            console.log(
-                "Vote received in room:",
-                rooms[roomId],
-                "from callerId:",
-                callerId,
-                "votedForId:",
-                votedForId,
-            ); // DEBUG LOG
+            // console.log(
+            //     "Vote received in room:",
+            //     rooms[roomId],
+            //     "from callerId:",
+            //     callerId,
+            //     "votedForId:",
+            //     votedForId,
+            // );
             const room = rooms[roomId];
             if (!room || !room.currentMeeting) return null;
             room.currentMeeting.votes[callerId] = votedForId;
@@ -229,12 +229,12 @@ export const RoomsManager = {
                 (p) => p.isAlive,
             );
             const votes = Object.values(room.currentMeeting.votes);
-            console.log(
-                "Alive players for voting check:",
-                alivePlayers,
-                alivePlayers.length,
-                votes.length,
-            ); // DEBUG LOG
+            // console.log(
+            //     "Alive players for voting check:",
+            //     alivePlayers,
+            //     alivePlayers.length,
+            //     votes.length,
+            // );
             return votes.length === alivePlayers.length;
         },
 
@@ -378,7 +378,7 @@ export const RoomsManager = {
      */
     checkWin(roomId) {
         const room = rooms[roomId];
-        console.log("Checking win for room:", roomId, room);
+        // console.log("Checking win for room:", roomId, room);
         if (!room || !room.started) {
             console.log("Room Not Started or not found:", roomId);
             return null;
@@ -398,9 +398,9 @@ export const RoomsManager = {
         const progress = TasksManager.progress(room);
         if (progress.completed >= TASK_GOAL) return false;
 
-        console.log(
-            `Alive Imposters: ${aliveImposters.length}, Alive Crewmates: ${aliveCrewmates.length}`,
-        );
+        // console.log(
+        //     `Alive Imposters: ${aliveImposters.length}, Alive Crewmates: ${aliveCrewmates.length}`,
+        // );
 
         if (
             aliveImposters.length >= aliveCrewmates.length &&

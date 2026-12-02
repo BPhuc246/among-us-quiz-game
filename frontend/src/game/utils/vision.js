@@ -31,7 +31,7 @@ export function setupVisionSystem(scene) {
         scene.mapObjectBounds.push(bounds);
         scene.mapObjects.push(scene.background);
 
-        console.log("Background bounds:", bounds);
+        // console.log("Background bounds:", bounds);
     }
 
     // Apply vision shader to collision layer (tilemap)
@@ -50,7 +50,7 @@ export function setupVisionSystem(scene) {
         scene.mapObjectBounds.push(bounds);
         scene.mapObjects.push(scene.collisionLayer);
 
-        console.log("Collision layer bounds:", bounds);
+        // console.log("Collision layer bounds:", bounds);
     }
 }
 
@@ -124,11 +124,11 @@ export function updateVisionSystem(scene) {
     // Debug logging (less frequent)
     if (scene.time.now % 1000 < 16) {
         // Log once per second
-        console.log("Vision update:", {
-            playerPos: { x: scene.player.x, y: scene.player.y },
-            radius: scene.VISION_RADIUS,
-            objectCount: scene.mapObjectBounds.length,
-        });
+        // console.log("Vision update:", {
+        //     playerPos: { x: scene.player.x, y: scene.player.y },
+        //     radius: scene.VISION_RADIUS,
+        //     objectCount: scene.mapObjectBounds.length,
+        // });
     }
 
     // Hide/show remote players based on distance

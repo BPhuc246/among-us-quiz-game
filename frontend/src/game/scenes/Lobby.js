@@ -8,7 +8,6 @@ import { EventBus } from "../EventBus.js";
 export class WaitingLobby extends BaseGameScene {
     constructor() {
         super("WaitingLobby");
-        // No idea how this fixed it
         this.handleStartGame = this.handleStartGame.bind(this);
     }
     init(data) {
@@ -18,9 +17,9 @@ export class WaitingLobby extends BaseGameScene {
      * Handle start game event from React
      */
     handleStartGame(data) {
-        console.log("handleStartGame called with data:", data, this.scene);
+        // console.log("handleStartGame called with data:", data, this.scene);
         if (this.scene && this.scene.isActive("WaitingLobby")) {
-            console.log("Starting game with data:", data);
+            // console.log("Starting game with data:", data);
             // TODO fetch only when sure that imposter is set
             this.scene.start("Game", data);
         }

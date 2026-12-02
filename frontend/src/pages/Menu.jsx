@@ -47,12 +47,12 @@ export function Menu({ onJoinGame }) {
 
   useEffect(() => {
     const onRoomCreated = (data) => {
-      console.log("Room created (broadcast):", data);
+      // console.log("Room created (broadcast):", data);
       setRooms((prev) => ({ ...prev, [data.roomId]: data.room }));
     };
 
     const onRoomDeleted = (data) => {
-      console.log("Room deleted (broadcast):", data);
+      // console.log("Room deleted (broadcast):", data);
       setRooms((prev) => {
         const updated = { ...prev };
         delete updated[data.roomId];
@@ -69,7 +69,7 @@ export function Menu({ onJoinGame }) {
     };
 
     const onRoomJoined = (data) => {
-      console.log("Joined room:", data);
+      // console.log("Joined room:", data);
       const playerId = getPlayerId();
       onJoinGame({
         roomId: data.roomId,
@@ -252,7 +252,7 @@ export function Menu({ onJoinGame }) {
 
     const newRoomId = generateRoomId();
     const playerId = getPlayerId();
-    console.log("Questions gửi lên:", questions);
+    // console.log("Questions gửi lên:", questions);
 
     socket.emit("room:create", {
       hostId: playerId,
@@ -273,7 +273,7 @@ export function Menu({ onJoinGame }) {
         return response.json();
       })
       .then((data) => {
-        console.log(data);
+        // console.log(data);
         if (data?.players) {
           const alreadyIn = Boolean(data.players[getPlayerId()]);
           if (

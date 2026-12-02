@@ -95,12 +95,12 @@ function App() {
     };
 
     const handleStartGame = (data) => {
-      console.log(
-        "Game started event received in App:",
-        data,
-        roomIdRef.current,
-        data.roomId === roomIdRef.current,
-      );
+      // console.log(
+      //   "Game started event received in App:",
+      //   data,
+      //   roomIdRef.current,
+      //   data.roomId === roomIdRef.current,
+      // );
       if (data.roomId !== roomIdRef.current) return;
 
       data.playerId = playerIdRef.current;
@@ -135,7 +135,7 @@ function App() {
 
     // Sự kiện họp từ Phaser
     const handleMeetingStarted = (data) => {
-      console.log("Meeting started in App:", data);
+      // console.log("Meeting started in App:", data);
       setMeetingData(data);
       setMeetingActive(true);
       EventBus.emit("task:close"); // Đóng cửa sổ nhiệm vụ đang mở
@@ -143,7 +143,7 @@ function App() {
     };
 
     const handleMeetingEnded = (data) => {
-      console.log("Meeting ended in App:", data);
+      // console.log("Meeting ended in App:", data);
       setMeetingActive(false);
       setMeetingData(null);
       setEliminationData(data?.results?.ejectedPlayer ?? null);
@@ -159,7 +159,7 @@ function App() {
     };
 
     const handleGameEnd = (data) => {
-      console.log("Game end event received in App:", data);
+      // console.log("Game end event received in App:", data);
       if (data?.roomId && data.roomId !== roomIdRef.current) return;
       setRoleIndicator(false);
       setEliminationData(null);
@@ -170,7 +170,7 @@ function App() {
     };
 
     const handleVote = (data) => {
-      console.log("Vote event received in App:", data);
+      // console.log("Vote event received in App:", data);
       setMeetingData((prev) => {
         if (!prev) return prev;
         return {
