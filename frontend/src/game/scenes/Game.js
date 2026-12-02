@@ -58,7 +58,7 @@ export class Game extends BaseGameScene {
      */
     init(data) {
         // TODO: Refactor to use player.isImposter instead of promise pattern
-        console.log("Game scene init with data:", data);
+        // console.log("Game scene init with data:", data);
         this.imposterProm = data.isImposter;
         this.roleRevealActive = Boolean(data.showRoleIntro);
         this.onRoleRevealFinished = () => {
@@ -131,14 +131,14 @@ export class Game extends BaseGameScene {
         this.meetingActive = false;
         this.socket = socketService.getSocket();
         this.input.on("pointerdown", (pointer) => {
-            console.log(
-                "screen:",
-                pointer.x,
-                pointer.y,
-                "world:",
-                pointer.worldX,
-                pointer.worldY,
-            );
+            // console.log(
+            //     "screen:",
+            //     pointer.x,
+            //     pointer.y,
+            //     "world:",
+            //     pointer.worldX,
+            //     pointer.worldY,
+            // );
         });
 
         this.game.renderer.pipelines.add(
@@ -177,12 +177,12 @@ export class Game extends BaseGameScene {
         // Wait for both player setup and imposter role assignment before initializing imposter mechanics
         Promise.all([prom1, this.imposterProm]).then((results) => {
             if (!this.sys.isActive() || !this.player?.body) return;
-            console.log(
-                "Creating imposter elements",
-                prom1,
-                this.imposterProm,
-                results,
-            );
+            // console.log(
+            //     "Creating imposter elements",
+            //     prom1,
+            //     this.imposterProm,
+            //     results,
+            // );
             this.imposter = results[1];
             handleImposter(this);
             setupVisionSystem(this);
@@ -312,7 +312,7 @@ export class Game extends BaseGameScene {
         if (!this.socket) return;
 
         this.onPlayerKilled = (data) => {
-            console.log("Player killed event received:", data);
+            // console.log("Player killed event received:", data);
 
             const targetId = String(data.playerId);
             const localId = String(this.playerObj?.id ?? this.player?.id);
@@ -365,17 +365,17 @@ export class Game extends BaseGameScene {
         };
 
         this.onMeetingStarted = (data) => {
-            console.log("Meeting started event received:", data);
+            // console.log("Meeting started event received:", data);
             this.meetingActive = true;
             this.reportBtn?.setVisible(false);
             this.room.players = data.players || this.room.players;
             this.physics.pause(); // Pause physics
             disableVisionSystem(this);
-            console.log(
-                "Meeting started, players teleported to spawn.",
-                data,
-                this.room.players,
-            );
+            // console.log(
+            //     "Meeting started, players teleported to spawn.",
+            //     data,
+            //     this.room.players,
+            // );
             // Recieved by react
             EventBus.emit("meeting:started", {
                 roomId: this.room.id,
@@ -385,7 +385,7 @@ export class Game extends BaseGameScene {
         };
 
         this.onMeetingEnded = (data) => {
-            console.log("Meeting ended event received:", data);
+            // console.log("Meeting ended event received:", data);
             this.meetingActive = false;
             clearDeadBodies(this);
             this.room.deadBodies = {};
@@ -426,7 +426,7 @@ export class Game extends BaseGameScene {
             });
         };
         this.onGameEnd = (data) => {
-            console.log("game end event received:", data);
+            // console.log("game end event received:", data);
             EventBus.emit("game:ended", data);
             if (
                 this.scene &&

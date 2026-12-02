@@ -237,7 +237,7 @@ export class BaseGameScene extends Scene {
         }
         const data = await response.json();
 
-        console.log("room joined data:", data);
+        // console.log("room joined data:", data);
 
         if (!this.sys || !this.sys.displayList) return;
         if (!data?.room || !data?.player) {

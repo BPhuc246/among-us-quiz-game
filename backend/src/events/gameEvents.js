@@ -51,15 +51,6 @@ export const REPORT_RADIUS = 60;
  * @returns {void}
  */
 export const registerGameEvents = (io, socket) => {
-    // see comment below about playerJoin
-    // /**
-    //  * @param {{player: import('../types/room.type.js').Player, roomId: string}} data
-    //  */
-    // const playerJoin = (data) => {
-    //     console.log("Player join received:", data);
-    //     socket.to(data.roomId).emit("player:joined", data);
-    // }
-
     const KILL_COOLDOWN_MS = 25000; // 20 giây, phải khớp với frontend
 
     /** key: `${roomId}:${killerId}` -> thời điểm kill hợp lệ gần nhất */
@@ -128,11 +119,11 @@ export const registerGameEvents = (io, socket) => {
      * @returns {void}
      */
     const playerKill = (data) => {
-        console.log("Player kill received:", data);
+        // console.log("Player kill received:", data);
         const { roomId, playerId, killerId } = data;
 
         const reject = (reason = "", remainingMs = 0) => {
-            console.log(`Player kill rejected (${reason}):`, data);
+            // console.log(`Player kill rejected (${reason}):`, data);
             socket.emit("player:kill:rejected", {
                 reason,
                 remainingMs,
@@ -285,7 +276,7 @@ export const registerGameEvents = (io, socket) => {
      * @returns {void}
      */
     const meetingEnd = (data) => {
-        console.log("Received meeting end", data);
+        // console.log("Received meeting end", data);
 
         const roomId = data.roomId;
         const results = RoomsManager.meetings.end(roomId);
@@ -329,7 +320,7 @@ export const registerGameEvents = (io, socket) => {
         // Evaluate the winner now, but defer game:ended until the 5-second
         // elimination scene has completed so Victory/Defeat cannot cover it.
         const win = RoomsManager.checkWin(roomId);
-        console.log("Win condition check after meeting:", win);
+        // console.log("Win condition check after meeting:", win);
 
         if (ejectedId) {
             room.eliminationInProgress = true;
@@ -377,7 +368,7 @@ export const registerGameEvents = (io, socket) => {
      * @returns {void}
      */
     const meetingVote = (data) => {
-        console.log("Recieved meeting vote", data);
+        // console.log("Recieved meeting vote", data);
         const room = RoomsManager.fetchRoom(data.roomId);
         const authenticatedPlayerId = socket.data.playerId;
 

@@ -98,7 +98,7 @@ export const registerRoomEvents = (io, socket) => {
      * @returns {void}
      */
     const roomCreate = (data) => {
-        console.log("Room create received:", data);
+        // console.log("Room create received:", data);
         const player = PlayersManager.getPlayer(data.hostId);
         if (!player) {
             console.error("Player not found for room creation:", data.hostId);
@@ -229,7 +229,7 @@ export const registerRoomEvents = (io, socket) => {
         PlayersManager.resetPlayer(data.playerId);
 
         const win = RoomsManager.checkWin(roomId);
-        console.log("Win condition check after player leave:", win);
+        // console.log("Win condition check after player leave:", win);
         if (
             win !== null &&
             remainingRoom &&
@@ -268,7 +268,7 @@ export const registerRoomEvents = (io, socket) => {
      * @returns {Promise<void>}
      */
     const gameStart = async (data) => {
-        console.log("Game start received:", data);
+        // console.log("Game start received:", data);
         const room = RoomsManager.fetchRoom(data.roomId);
         if (!room) {
             socket.emit("game:notif", { message: "Room not found" });
@@ -485,7 +485,7 @@ export const registerRoomEvents = (io, socket) => {
     };
 
     socket.on("log", (/** @type {unknown} */ data) => {
-        console.log(data);
+        // console.log(data);
     });
     socket.on("player:register", playerRegister);
     socket.on("player:unregister", playerUnregister);
